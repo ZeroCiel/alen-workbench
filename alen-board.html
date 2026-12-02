@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALEN 工作台</title>
+<style>
+  :root{--done:#44ff88;--run:#ffcc44;--block:#ff4466;--todo:#5566aa;--mile:#aa66ff;--bg:#12121c;--card:#1a1a28;--panel:#161622;--fg:#d8d8e8;--line:#2a2a3a}
+  *{box-sizing:border-box}html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+  header{padding:10px 16px;border-bottom:1px solid #333;display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:none}
+  h1{font-size:15px;margin:0;color:#fff}
+  .chip{background:#2a2a3e;border:1px solid #444;border-radius:14px;padding:3px 10px;font-size:12px}
+  .chip.on{border-color:var(--done);color:var(--done)}
+  button{background:#2a2a3e;color:#d8d8e8;border:1px solid #444;border-radius:4px;padding:4px 11px;cursor:pointer;font-size:12px}
+  button:hover{background:#3a3a52}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .spacer{flex:1}
+  /* 三栏布局 */
+  .shell{flex:1;display:flex;min-height:0}
+  #left{width:250px;min-width:180px;max-width:520px;background:#101018;border-right:1px solid var(--line);overflow-y:auto;flex:none;transition:width .15s}
+  #left.hidden{width:0;min-width:0;border-right:0;overflow:hidden}
+  #right{width:300px;min-width:220px;max-width:640px;background:#101018;border-left:1px solid var(--line);overflow-y:auto;flex:none;transition:width .15s}
+  #right.hidden{width:0;min-width:0;border-left:0;overflow:hidden}
+  #main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  .splitter{width:5px;cursor:col-resize;background:#222;flex:none}
+  .splitter:hover{background:var(--done)}
+  /* 侧栏内容 */
+  .sec{padding:12px;border-bottom:1px solid #26263a}
+  .sec h3{font-size:13px;margin:0 0 9px;color:#fff;display:flex;justify-content:space-between;align-items:center}
+  .sec h3 small{font-weight:400;color:#7a7a90;font-size:11px}
+  .quota-line{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:12px}
+  .quota-line .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ccc}
+  .quota-line .st{color:#8a8aa0;font-size:11px;text-align:right;max-width:150px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+  .tool-item{display:block;width:100%;text-align:left;margin:3px 0;padding:6px 9px;font-size:12px;border-radius:4px}
+  .tool-item.on{background:#233;border-color:var(--done)}
+  /* 看板列 */
+  .cols{display:grid;grid-template-columns:repeat(5,minmax(180px,1fr));gap:9px;padding:12px;flex:1;overflow:auto;min-height:0}
+  .col{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+  .col h2{font-size:13px;margin:0;padding:9px;border-bottom:2px solid var(--c);color:#fff;flex:none}
+  .col .count{float:right;color:var(--c);font-weight:700}
+  .list{padding:8px;display:flex;flex-direction:column;gap:6px;overflow:auto;flex:1}
+  .card{background:var(--card);border-left:3px solid var(--c);border-radius:4px;padding:7px 9px;font-size:12px;cursor:pointer}
+  .card:hover{background:#222235}
+  .card.sel{outline:1px solid var(--done)}
+  .card .t{color:#fff;font-weight:500;word-break:break-all}
+  .card .m{color:#8a8aa0;font-size:11px;margin-top:3px}
+  /* 详情 */
+  #detail{padding:12px;font-size:12px;line-height:1.7}
+  #detail h3{margin:0 0 8px;font-size:14px;color:#fff;word-break:break-all}
+  #detail .kv{color:#9a9ab0}
+  #detail pre{white-space:pre-wrap;word-break:break-all;background:#0a0a12;padding:8px;border-radius:4px;max-height:50vh;overflow:auto;color:#bbb;font-size:11px}
+  .empty{color:#666;padding:20px;text-align:center}
+  @media(max-width:900px){#left,#right{position:absolute;top:56px;bottom:0;z-index:20;box-shadow:0 0 30px #000}#left{left:0}#right{right:0}.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>ALEN 工作台</h1>
+  <span class="chip" id="status">连接中…</span>
+  <span class="chip" id="count">任务 0</span>
+  <span class="chip" id="quotaSync">额度 · —</span>
+  <span class="spacer"></span>
+  <button id="btnLeft" onclick="toggle('left')">◀ 侧栏</button>
+  <button id="btnRight" onclick="toggle('right')">右栏 ▶</button>
+  <button onclick="load()">刷新</button>
+  <span style="color:#666;font-size:11px" id="src">只读</span>
+</header>
+<div class="shell">
+  <aside id="left">
+    <div class="sec">
+      <h3>额度总览 <small id="quotaTime">—</small></h3>
+      <div id="quotaList"><div class="empty">载入中…</div></div>
+    </div>
+    <div class="sec">
+      <h3>工具台</h3>
+      <button class="tool-item" onclick="alert('工具台: alen-tools hub.py list')">工具清单</button>
+      <button class="tool-item" onclick="window.open('http://'+HOST+':8790/status','_blank')">agent-hub 状态</button>
+      <button class="tool-item" onclick="window.open('http://'+HOST+':3425/a/qu7swohpf6k4i6kisma3yugj64/','_blank')">旧版看板</button>
+    </div>
+    <div class="sec">
+      <h3>视图</h3>
+      <button class="tool-item" onclick="toggle('right')">切换右栏</button>
+      <button class="tool-item" onclick="toggle('left')">收起本栏</button>
+    </div>
+  </aside>
+  <div class="splitter" id="spl1" onmousedown="startDrag(event,'left')"></div>
+  <main id="main">
+    <div class="cols" id="cols"></div>
+  </main>
+  <div class="splitter" id="spl2" onmousedown="startDrag(event,'right')"></div>
+  <aside id="right">
+    <div class="sec"><h3>任务详情</h3><div id="detail"><div class="empty">点一张卡片查看详情</div></div></div>
+  </aside>
+</div>
+<script>
+const HOST=(location.hostname&&location.hostname!=='127.0.0.1')?location.hostname:'127.0.0.1';
+const API='http://'+HOST+':8770/tasks';
+const HUB='http://'+HOST+':8790';
+const AGENT_KEY='__AGENT_KEY__';
+const COLS=[['pending','待办','#5566aa'],['claimed','执行中','#ffcc44'],['done','完成','#44ff88'],['failed','失败','#ff4466'],['deleted','归档','#aa66ff']];
+let TASKS=[];
+
+/* 侧栏开关 */
+function toggle(side){
+  const el=document.getElementById(side);
+  el.classList.toggle('hidden');
+  document.getElementById('btnLeft').textContent=document.getElementById('left').classList.contains('hidden')?'▶ 侧栏':'◀ 侧栏';
+  document.getElementById('btnRight').textContent=document.getElementById('right').classList.contains('hidden')?'◀ 右栏':'右栏 ▶';
+}
+/* 拖拽调整宽度 */
+function startDrag(e,side){
+  const el=document.getElementById(side);
+  if(el.classList.contains('hidden'))return;
+  e.preventDefault();
+  const x0=e.clientX,w0=el.getBoundingClientRect().width;
+  const move=ev=>{
+    const d=side==='left'?ev.clientX-x0:x0-ev.clientX;
+    const w=Math.max(el.classList.contains('left')?180:220,Math.min(640,w0+d));
+    el.style.width=w+'px';
+  };
+  const up=()=>{document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up)};
+  document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);
+}
+
+async function loadQuota(){
+  const box=document.getElementById('quotaList'), sync=document.getElementById('quotaSync'), tm=document.getElementById('quotaTime');
+  try{
+    const r=await fetch(HUB+'/quota',{cache:'no-store'});
+    const d=await r.json();
+    if(!d.ok||!d.lines)throw new Error('bad');
+    box.innerHTML=d.lines.map(l=>{
+      const c=l.auth==='ok'||(l.usable>0)?'#44ff88':(String(l.status).startsWith('blocked')?'#ff4466':'#ffcc44');
+      const st=(l.days!==null?('剩 '+l.days+'天'):'')+(l.auth==='402'?' ·余额不足':'');
+      return '<div class="quota-line"><i class="dot" style="background:'+c+'"></i><span class="nm">'+(l.id||'')+'</span><span class="st">'+(st||l.status||'')+'</span></div>';
+    }).join('');
+    sync.textContent='额度 · '+d.lines.length+' 条';
+    sync.className='chip on';
+    tm.textContent=new Date(d.at||Date.now()).toLocaleTimeString();
+  }catch(e){box.innerHTML='<div class="empty">额度桥未连接（agent-hub 8790）</div>';sync.textContent='额度 · 离线'}
+}
+async function load(){
+  const st=document.getElementById('status'),ct=document.getElementById('count');
+  try{
+    const hdr=AGENT_KEY&&AGENT_KEY!=='__AGENT_KEY__'?{'X-Agent-Key':AGENT_KEY}:{};
+    const r=await fetch(API,{cache:'no-store',headers:hdr});
+    const d=await r.json();
+    TASKS=Array.isArray(d.tasks)?d.tasks:[];
+    st.textContent='● 已连接';st.className='chip on';ct.textContent='任务 '+TASKS.length;
+    const buckets={};COLS.forEach(c=>buckets[c[0]]=[]);
+    TASKS.forEach(t=>{const s=t.status||'pending';(buckets[s]||(buckets[s]=[])).push(t)});
+    document.getElementById('cols').innerHTML=COLS.map(([key,name,color])=>{
+      const arr=buckets[key]||[];
+      return '<div class="col" style="--c:'+color+'"><h2>'+name+'<span class="count">'+arr.length+'</span></h2><div class="list">'+
+        arr.slice(0,50).map((t,i)=>'<div class="card" data-id="'+(t.id||'')+'" onclick="showDetail(\''+(t.id||'')+'\')"><div class="t">'+(t.title||t.text||'').toString().slice(0,70)+'</div><div class="m">'+(t.agent||'?')+' · '+new Date(t.createdAt||Date.now()).toLocaleDateString()+'</div></div>').join('')+
+        (arr.length>50?'<div class="m">…还有 '+(arr.length-50)+' 条</div>':'')+'</div></div>';
+    }).join('');
+  }catch(e){st.textContent='● 连接失败 '+e.message;st.className='chip'}
+}
+function showDetail(id){
+  const t=TASKS.find(x=>x.id===id);
+  const box=document.getElementById('detail');
+  if(!t){box.innerHTML='<div class="empty">未找到</div>';return}
+  document.querySelectorAll('.card').forEach(c=>c.classList.toggle('sel',c.dataset.id===id));
+  box.innerHTML='<h3>'+(t.title||'(无标题)')+'</h3><div class="kv">ID: '+(t.id||'')+'<br>代理: '+(t.agent||'?')+'<br>状态: '+(t.status||'?')+'<br>时间: '+new Date(t.createdAt||Date.now()).toLocaleString()+'</div><pre>'+((t.text||'').slice(0,3000))+'</pre>';
+}
+document.getElementById('src').textContent='数据源 '+API+' · 只读';
+load();loadQuota();
+setInterval(load,30000);
+setInterval(loadQuota,60000);
+</script>
+</body>
+</html>
