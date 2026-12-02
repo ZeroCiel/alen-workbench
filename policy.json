@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "note": "参照 dsh-superagent 的 Policy 机制：off/observe/auto 三种接单模式 + 角色映射授权。observe 默认只记录判断不派活；auto 才真派。",
+  "mode": "observe",
+  "role_map": {
+    "DST|mod|玉兔|musha|饥荒": "opencode",
+    "autolaunch|美术|图标|工具|DST美术": "zcode",
+    "工作台|星图|重写|UI|皮肤": "daji",
+    "群组|检查|扫描|D盘": "hermes",
+    "AutoClaw|模型接入|provider": "opencode"
+  },
+  "effective_members": ["daji", "opencode", "hermes", "zcode", "dsh", "妙手", "微信Agent"],
+  "note_auto": "要开启自动派活，把 mode 改成 auto；改前确认工作台开着(8770)。"
+}
